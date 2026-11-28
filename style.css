@@ -1,0 +1,169 @@
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f5f5f2;
+  color: #24251f;
+  font-family: Arial, sans-serif;
+}
+
+.navbar {
+  height: 70px;
+  padding: 0 7%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #deded8;
+}
+
+.navbar h2 {
+  font-size: 20px;
+}
+
+.navbar span {
+  color: #92948a;
+}
+
+.navbar small,
+.tag {
+  letter-spacing: 2px;
+  font-size: 10px;
+  color: #888980;
+}
+
+.container {
+  max-width: 900px;
+  margin: 65px auto;
+  padding: 20px;
+}
+
+#home {
+  max-width: 430px;
+  margin: auto;
+  background: white;
+  padding: 35px;
+  border-radius: 18px;
+  border: 1px solid #e5e5df;
+}
+
+h1 {
+  font-size: 48px;
+  letter-spacing: -2px;
+  line-height: 1;
+}
+
+.subtitle {
+  color: #898980;
+  margin-bottom: 30px;
+}
+
+input {
+  width: 100%;
+  height: 48px;
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 9px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  border-radius: 9px;
+  height: 45px;
+  padding: 0 17px;
+  font-weight: bold;
+  background: #252620;
+  color: white;
+}
+
+#createBtn {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.join {
+  display: flex;
+  gap: 8px;
+}
+
+.join input {
+  min-width: 0;
+}
+
+.join button {
+  background: #e9e9e3;
+  color: #252620;
+}
+
+#board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  width: min(100%, 520px);
+  margin: 20px auto;
+  aspect-ratio: 1;
+}
+
+.square {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  font-size: clamp(20px, 6vw, 43px);
+  padding: 0;
+  border-radius: 0;
+}
+
+.light {
+  background: #eeeee6;
+  color: #222;
+}
+
+.dark {
+  background: #a5a699;
+  color: #222;
+}
+
+.player {
+  display: flex;
+  justify-content: space-between;
+  padding: 15px;
+  background: white;
+  border-radius: 10px;
+}
+
+.player small {
+  color: #888;
+}
+
+#gameStatus,
+#message {
+  color: #777;
+  font-size: 13px;
+  text-align: center;
+}
+
+footer {
+  text-align: center;
+  color: #999;
+  font-size: 12px;
+  padding: 25px;
+}
+
+@media(max-width:500px) {
+  .container {
+    margin: 30px auto;
+    padding: 10px;
+  }
+
+  #home {
+    padding: 25px;
+  }
+
+  h1 {
+    font-size: 42px;
+  }
+}

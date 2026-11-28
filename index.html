@@ -1,0 +1,71 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5f2">
+  <title>ZreX Chess</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="navbar">
+  <h2>ZreX <span>Chess</span></h2>
+  <small>ONLINE DUEL</small>
+</header>
+
+<main class="container">
+
+  <section id="home">
+    <p class="tag">ONLINE CHESS PLATFORM</p>
+    <h1>Challenge<br>your opponent.</h1>
+    <p class="subtitle">
+      Play chess with your friends anywhere.
+    </p>
+
+    <input id="username" placeholder="Enter username" maxlength="18">
+
+    <button id="createBtn">Create Room</button>
+
+    <div class="join">
+      <input id="roomCode" placeholder="ROOM CODE" maxlength="6">
+      <button id="joinBtn">Join</button>
+    </div>
+
+    <p id="message"></p>
+  </section>
+
+  <section id="game" hidden>
+    <div class="game-header">
+      <h2>Chess Duel</h2>
+      <span id="roomLabel"></span>
+    </div>
+
+    <div class="player">
+      <b id="opponent">Waiting opponent...</b>
+      <small>BLACK</small>
+    </div>
+
+    <div id="board"></div>
+
+    <div class="player">
+      <b id="myName">Player</b>
+      <small>WHITE</small>
+    </div>
+
+    <p id="gameStatus">Waiting...</p>
+
+    <button id="copyBtn">Copy Room Code</button>
+    <button id="leaveBtn">Leave Game</button>
+  </section>
+
+</main>
+
+<footer>
+  ZreX Chess © 2026
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
