@@ -61,102 +61,116 @@ function showHome() {
 
 // Membuat room
 async function createRoom() {
-  username = $("username").value.trim();
+  try {
+    username = $("username").value.trim();
 
-  if (!username) {
-    showMessage("Masukkan username dahulu.");
-    return;
+    if (!username) {
+      showMessage("Masukkan username dahulu.");
+      return;
+    }
+
+    await login();
+
+    let code;
+    let newRef;
+
+    // Cari kode room yang belum dipakai
+    for (let attempt = 0; attempt < 5; attempt++) {
+      code = Math.random().toString(36)
+        .substring(2, 8).toUpperCase();
+
+      newRef = ref(db, `rooms/${code}`);
+
+      const snapshot = await get(newRef);
+
+      if (!snapshot.exists()) break;
+
+      code = null;
+    }
+
+    if (!code) {
+      showMessage("Gagal membuat room. Coba lagi.");
+      return;
+    }
+
+    await set(newRef, {
+      white: {
+        uid,
+        name: username
+      },
+      black: null,
+      fen: currentGame.fen(),
+      status: "waiting",
+      createdAt: Date.now()
+    });
+
+    enterRoom(code);
+
+  } catch (error) {
+    showMessage("Gagal membuat room: " + error.message);
   }
-
-  await login();
-
-  const roomsRef = ref(db, "rooms");
-  let code;
-  let newRef;
-
-  // Cari kode room yang belum dipakai
-  for (let attempt = 0; attempt < 5; attempt++) {
-    code = Math.random().toString(36)
-      .substring(2, 8).toUpperCase();
-
-    newRef = ref(db, `rooms/${code}`);
-
-    const snapshot = await get(newRef);
-
-    if (!snapshot.exists()) break;
-
-    code = null;
-  }
-
-  if (!code) {
-    showMessage("Gagal membuat room. Coba lagi.");
-    return;
-  }
-
-  await set(newRef, {
-    white: {
-      uid,
-      name: username
-    },
-    black: null,
-    fen: currentGame.fen(),
-    status: "waiting",
-    createdAt: Date.now()
-  });
-
-  enterRoom(code);
 }
 
 // Bergabung ke room
 async function joinRoom() {
-  username = $("username").value.trim();
-  const code = $("roomCode").value.trim().toUpperCase();
+  try {
+    username = $("username").value.trim();
+    const code = $("roomCode").value.trim().toUpperCase();
 
-  if (!username || !code) {
-    showMessage("Isi username dan kode room.");
-    return;
+    if (!username || !code) {
+      showMessage("Isi username dan kode room.");
+      return;
+    }
+
+    await login();
+
+    const targetRef = ref(db, `rooms/${code}`);
+    const snapshot = await get(targetRef);
+
+    if (!snapshot.exists()) {
+      showMessage("Room tidak ditemukan.");
+      return;
+    }
+
+    const data = snapshot.val();
+
+    if (data.white?.uid === uid || data.black?.uid === uid) {
+      showMessage("Kamu sudah berada di room ini.");
+      return;
+    }
+
+    if (data.black || data.status !== "waiting") {
+      showMessage("Room sudah penuh atau tidak tersedia.");
+      return;
+    }
+
+    // Kunci slot Black melalui transaksi terpisah
+    const blackRef = ref(db, `rooms/${code}/black`);
+
+    const result = await runTransaction(blackRef, currentBlack => {
+      if (currentBlack !== null) {
+        return;
+      }
+
+      return {
+        uid,
+        name: username
+      };
+    });
+
+    if (!result.committed) {
+      showMessage("Room baru saja penuh. Coba room lain.");
+      return;
+    }
+
+    // Ubah status setelah slot Black berhasil dikunci
+    await set(ref(db, `rooms/${code}/status`), "playing");
+
+    enterRoom(code);
+
+  } catch (error) {
+    showMessage("Gagal bergabung: " + error.message);
   }
-
-  await login();
-
-  const targetRef = ref(db, `rooms/${code}`);
-  const snapshot = await get(targetRef);
-
-  if (!snapshot.exists()) {
-    showMessage("Room tidak ditemukan.");
-    return;
-  }
-
-  const data = snapshot.val();
-
-  if (data.white?.uid === uid || data.black?.uid === uid) {
-    showMessage("Kamu sudah berada di room ini.");
-    return;
-  }
-
-  if (data.black) {
-    showMessage("Room sudah penuh.");
-    return;
-  }
-
-  const result = await runTransaction(targetRef, room => {
-    if (!room || room.black) return;
-
-    room.black = {
-      uid,
-      name: username
-    };
-
-    room.status = "playing";
-    return room;
-  });
-
-  if (!result.committed) {
-    showMessage("Room baru saja penuh. Coba room lain.");
-    return;
-  }
-
-  enterRoom(code);
 }
 
 // Masuk ke room
@@ -255,58 +269,66 @@ function handleSquareClick(position) {
   renderBoard();
 }
 
-// Memproses langkah secara aman melalui transaksi
+// Memproses langkah melalui transaksi
 async function makeMove(from, to) {
-  const result = await runTransaction(roomRef, room => {
-    if (!room || room.status !== "playing") return;
+  try {
+    const result = await runTransaction(roomRef, room => {
+      if (!room || room.status !== "playing") return;
 
-    const myColor =
-      room.white?.uid === uid ? "w" :
-      room.black?.uid === uid ? "b" : null;
+      const myColor =
+        room.white?.uid === uid ? "w" :
+        room.black?.uid === uid ? "b" : null;
 
-    if (!myColor) return;
+      if (!myColor) return;
 
-    const game = new Chess(room.fen);
+      const game = new Chess(room.fen);
 
-    if (game.turn() !== myColor) return;
+      if (game.turn() !== myColor) return;
 
-    try {
-      const move = game.move({
-        from,
-        to,
-        promotion: "q"
-      });
+      try {
+        const move = game.move({
+          from,
+          to,
+          promotion: "q"
+        });
 
-      if (!move) return;
+        if (!move) return;
 
-      room.fen = game.fen();
-      room.lastMove = {
-        from,
-        to,
-        san: move.san
-      };
+        room.fen = game.fen();
 
-      if (game.isGameOver()) {
-        room.status = "finished";
+        room.lastMove = {
+          from,
+          to,
+          san: move.san
+        };
 
-        if (game.isCheckmate()) {
-          room.result = myColor === "w"
-            ? "White wins"
-            : "Black wins";
-        } else {
-          room.result = "Draw";
+        if (game.isGameOver()) {
+          room.status = "finished";
+
+          if (game.isCheckmate()) {
+            room.result = myColor === "w"
+              ? "White wins"
+              : "Black wins";
+          } else {
+            room.result = "Draw";
+          }
         }
+
+        return room;
+
+      } catch {
+        return;
       }
+    });
 
-      return room;
-    } catch {
-      return;
+    if (!result.committed) {
+      $("gameStatus").textContent =
+        "Langkah tidak diterima.";
     }
-  });
 
-  if (!result.committed) {
+  } catch (error) {
     $("gameStatus").textContent =
-      "Langkah tidak diterima.";
+      "Error: " + error.message;
   }
 }
 
@@ -315,6 +337,7 @@ function renderGame() {
   const isWhite = roomData.white?.uid === uid;
 
   $("myName").textContent = username;
+
   $("opponent").textContent =
     isWhite
       ? roomData.black?.name || "Waiting opponent..."
