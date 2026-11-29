@@ -8,12 +8,15 @@ import {
   set,
   onValue,
   runTransaction,
-  off
+  onDisconnect
 } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
 
 import { db, guestLogin } from "./firebase-config.js";
 
 const $ = id => document.getElementById(id);
+
+const START_FEN =
+  "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 // ==============================
 // STATE
@@ -24,10 +27,21 @@ let username = "";
 let roomCode = null;
 let roomRef = null;
 let roomData = null;
+
 let selectedSquare = null;
 let possibleMoves = [];
+
 let currentGame = new Chess();
+
 let unsubscribeRoom = null;
+let disconnectAction = null;
+
+let joining = false;
+let leaving = false;
+
+// ==============================
+// PIECES
+// ==============================
 
 const pieceImages = {
   wk: "wK.png",
@@ -47,7 +61,6 @@ const pieceImages = {
 
 function pieceImage(piece) {
   const key = piece.color + piece.type;
-
   return "assets/pieces/" + pieceImages[key];
 }
 
@@ -60,7 +73,6 @@ async function login() {
     if (uid) return;
 
     const result = await guestLogin();
-
     uid = result.user.uid;
 
   } catch (error) {
@@ -92,13 +104,32 @@ function showStatus(message) {
 }
 
 function getMyColor(data = roomData) {
-  if (!data) return null;
+  if (!data || !uid) return null;
 
   if (data.white?.uid === uid) return "w";
-
   if (data.black?.uid === uid) return "b";
 
   return null;
+}
+
+// ==============================
+// DISCONNECT HANDLING
+// ==============================
+
+// Presence disimpan pada node terpisah.
+// Saat koneksi terputus, node ini otomatis dihapus.
+
+async function registerPresence(code) {
+  const presenceRef = ref(
+    db,
+    `rooms/${code}/presence/${uid}`
+  );
+
+  disconnectAction = onDisconnect(presenceRef);
+
+  await disconnectAction.remove();
+
+  await set(presenceRef, true);
 }
 
 // ==============================
@@ -106,6 +137,8 @@ function getMyColor(data = roomData) {
 // ==============================
 
 async function createRoom() {
+  if (joining || leaving) return;
+
   try {
     username = $("username").value.trim();
 
@@ -114,6 +147,7 @@ async function createRoom() {
       return;
     }
 
+    joining = true;
     await login();
 
     let code = null;
@@ -130,9 +164,34 @@ async function createRoom() {
         `rooms/${candidate}`
       );
 
-      const snapshot = await get(candidateRef);
+      const result = await runTransaction(
+        candidateRef,
+        room => {
+          if (room !== null) return;
 
-      if (!snapshot.exists()) {
+          return {
+            white: {
+              uid,
+              name: username
+            },
+
+            black: null,
+
+            presence: {},
+
+            fen: START_FEN,
+
+            status: "waiting",
+
+            lastMove: null,
+            result: null,
+
+            createdAt: Date.now()
+          };
+        }
+      );
+
+      if (result.committed) {
         code = candidate;
         newRef = candidateRef;
         break;
@@ -146,27 +205,16 @@ async function createRoom() {
 
     currentGame = new Chess();
 
-    await set(newRef, {
-      white: {
-        uid,
-        name: username
-      },
+    await registerPresence(code);
 
-      black: null,
-
-      fen: currentGame.fen(),
-
-      status: "waiting",
-
-      createdAt: Date.now()
-    });
-
-    enterRoom(code);
+    enterRoom(code, newRef);
 
   } catch (error) {
     showMessage(
       "Gagal membuat room: " + error.message
     );
+  } finally {
+    joining = false;
   }
 }
 
@@ -175,6 +223,8 @@ async function createRoom() {
 // ==============================
 
 async function joinRoom() {
+  if (joining || leaving) return;
+
   try {
     username = $("username").value.trim();
 
@@ -186,6 +236,8 @@ async function joinRoom() {
       showMessage("Isi username dan kode room.");
       return;
     }
+
+    joining = true;
 
     await login();
 
@@ -201,31 +253,42 @@ async function joinRoom() {
       return;
     }
 
-    const data = snapshot.val();
+    const existing = snapshot.val();
 
     if (
-      data.white?.uid === uid ||
-      data.black?.uid === uid
+      existing.white?.uid === uid ||
+      existing.black?.uid === uid
     ) {
       showMessage("Kamu sudah berada di room ini.");
       return;
     }
 
-    if (data.black || data.status !== "waiting") {
-      showMessage("Room sudah penuh atau tidak tersedia.");
-      return;
-    }
+    // Presence dibuat sebelum mengambil slot Black.
+    // Jika transaksi gagal, presence dibersihkan.
 
-    // Transaksi mengunci slot Black dan
-    // mengubah status secara bersamaan.
+    const presenceRef = ref(
+      db,
+      `rooms/${code}/presence/${uid}`
+    );
+
+    const pendingDisconnect = onDisconnect(presenceRef);
+
+    await pendingDisconnect.remove();
+    await set(presenceRef, true);
+
+    // ATOMIC ROOM TRANSACTION
+    // Slot Black dan status room berubah bersamaan.
 
     const result = await runTransaction(
       targetRef,
       room => {
+        if (!room) return;
+
+        if (room.status !== "waiting") return;
+
         if (
-          !room ||
-          room.black ||
-          room.status !== "waiting"
+          room.black !== null &&
+          room.black !== undefined
         ) {
           return;
         }
@@ -242,18 +305,30 @@ async function joinRoom() {
     );
 
     if (!result.committed) {
+      await pendingDisconnect.cancel();
+      await set(presenceRef, null);
+
       showMessage(
-        "Room baru saja penuh. Coba room lain."
+        "Room sudah penuh atau tidak tersedia."
       );
+
       return;
     }
 
-    enterRoom(code);
+    disconnectAction = pendingDisconnect;
+
+    currentGame = new Chess(
+      result.snapshot.val().fen || START_FEN
+    );
+
+    enterRoom(code, targetRef);
 
   } catch (error) {
     showMessage(
       "Gagal bergabung: " + error.message
     );
+  } finally {
+    joining = false;
   }
 }
 
@@ -261,14 +336,15 @@ async function joinRoom() {
 // ENTER ROOM
 // ==============================
 
-function enterRoom(code) {
-  if (roomRef) {
-    off(roomRef);
+function enterRoom(code, targetRef = null) {
+  if (unsubscribeRoom) {
+    unsubscribeRoom();
+    unsubscribeRoom = null;
   }
 
   roomCode = code;
 
-  roomRef = ref(
+  roomRef = targetRef || ref(
     db,
     `rooms/${code}`
   );
@@ -286,14 +362,28 @@ function enterRoom(code) {
 
     snapshot => {
       if (!snapshot.exists()) {
+        roomData = null;
+
         showStatus("Room tidak tersedia.");
+
         return;
       }
 
       roomData = snapshot.val();
 
       if (roomData.fen) {
-        currentGame.load(roomData.fen);
+        try {
+          currentGame.load(roomData.fen);
+        } catch (error) {
+          showStatus("Data permainan tidak valid.");
+          return;
+        }
+      }
+
+      // Pastikan pemain masih menjadi anggota room.
+      if (!getMyColor()) {
+        showStatus("Kamu tidak lagi berada di room ini.");
+        return;
       }
 
       renderGame();
@@ -324,22 +414,8 @@ function renderBoard() {
 
   const lastMove = roomData.lastMove || null;
 
-  const checkedKing = currentGame.isCheck()
-    ? currentGame.turn() === "w"
-      ? currentGame.board().flat().findIndex(
-          piece => piece?.type === "k" &&
-          piece.color === "w"
-        )
-      : currentGame.board().flat().findIndex(
-          piece => piece?.type === "k" &&
-          piece.color === "b"
-        )
-    : -1;
-
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
-
-      // Perspektif Black dibalik 180 derajat.
 
       const actualRow = isBlack
         ? 7 - row
@@ -368,13 +444,9 @@ function renderBoard() {
       const piece =
         boardArray[actualRow][actualCol];
 
-      // Highlight selected square.
-
       if (selectedSquare === position) {
         square.classList.add("selected");
       }
-
-      // Highlight last move.
 
       if (
         lastMove &&
@@ -386,8 +458,6 @@ function renderBoard() {
         square.classList.add("last-move");
       }
 
-      // Highlight possible moves.
-
       const possible = possibleMoves.find(
         move => move.to === position
       );
@@ -398,8 +468,6 @@ function renderBoard() {
         );
       }
 
-      // King in check.
-
       if (
         currentGame.isCheck() &&
         piece?.type === "k" &&
@@ -408,22 +476,20 @@ function renderBoard() {
         square.classList.add("in-check");
       }
 
-      // Render piece image.
-
       if (piece) {
         const image = document.createElement("img");
 
         image.src = pieceImage(piece);
 
         image.alt =
-          piece.color === "w"
-            ? "White " + piece.type
-            : "Black " + piece.type;
+          (piece.color === "w" ? "White " : "Black ") +
+          piece.type;
 
         image.draggable = false;
 
         image.onerror = () => {
           image.remove();
+
           square.textContent =
             piece.color === "w"
               ? "♔"
@@ -465,8 +531,6 @@ function handleSquareClick(position) {
 
   const piece = currentGame.get(position);
 
-  // Select a piece.
-
   if (!selectedSquare) {
     if (piece && piece.color === myColor) {
       selectedSquare = position;
@@ -482,8 +546,6 @@ function handleSquareClick(position) {
     return;
   }
 
-  // Select another friendly piece.
-
   if (piece && piece.color === myColor) {
     selectedSquare = position;
 
@@ -496,8 +558,6 @@ function handleSquareClick(position) {
 
     return;
   }
-
-  // Try to move.
 
   const from = selectedSquare;
   const to = position;
@@ -516,6 +576,8 @@ function handleSquareClick(position) {
 
 async function makeMove(from, to) {
   try {
+    if (!roomRef) return;
+
     const result = await runTransaction(
       roomRef,
 
@@ -602,8 +664,6 @@ function renderGame() {
 
   const isWhite = myColor === "w";
 
-  // Player names.
-
   $("myName").textContent =
     isWhite
       ? roomData.white?.name || username
@@ -614,19 +674,13 @@ function renderGame() {
       ? roomData.black?.name || "Waiting opponent..."
       : roomData.white?.name || "Waiting opponent...";
 
-  // Correct player colors.
-
   $("myColor").textContent =
     isWhite ? "WHITE" : "BLACK";
 
   $("opponentColor").textContent =
     isWhite ? "BLACK" : "WHITE";
 
-  // Render board.
-
   renderBoard();
-
-  // Match status.
 
   if (roomData.status === "waiting") {
     showStatus("Menunggu pemain kedua...");
@@ -637,6 +691,7 @@ function renderGame() {
     showStatus(
       roomData.result || "Game selesai."
     );
+
     return;
   }
 
@@ -678,13 +733,85 @@ $("copyBtn").addEventListener(
 // LEAVE ROOM
 // ==============================
 
-$("leaveBtn").addEventListener(
-  "click",
-  () => {
-    if (roomRef) {
-      off(roomRef);
+async function leaveRoom() {
+  if (leaving) return;
+
+  if (!roomRef || !roomCode) {
+    showHome();
+    return;
+  }
+
+  leaving = true;
+
+  const oldRef = roomRef;
+  const oldCode = roomCode;
+  const myColor = getMyColor();
+
+  try {
+    // Batalkan disconnect handler lama.
+    if (disconnectAction) {
+      await disconnectAction.cancel();
+      disconnectAction = null;
     }
 
+    // Hapus presence pemain yang keluar.
+    const presenceRef = ref(
+      db,
+      `rooms/${oldCode}/presence/${uid}`
+    );
+
+    await set(presenceRef, null);
+
+    // PERBAIKAN UTAMA:
+    // Slot dan status diperbarui dalam satu transaksi.
+
+    const result = await runTransaction(
+      oldRef,
+
+      room => {
+        if (!room) return;
+
+        if (room.white?.uid === uid) {
+          // Host keluar: room dihapus.
+          return null;
+        }
+
+        if (room.black?.uid === uid) {
+          // Black keluar: slot dikosongkan.
+          room.black = null;
+
+          // Room kembali menerima pemain kedua.
+          room.status = "waiting";
+
+          // Reset posisi permainan.
+          room.fen = START_FEN;
+
+          room.lastMove = null;
+          room.result = null;
+
+          if (room.presence) {
+            delete room.presence[uid];
+          }
+
+          return room;
+        }
+
+        return room;
+      }
+    );
+
+    if (!result.committed) {
+      showMessage(
+        "Room sudah berubah. Tampilan tetap ditutup."
+      );
+    }
+
+  } catch (error) {
+    showMessage(
+      "Gagal memperbarui room: " + error.message
+    );
+
+  } finally {
     if (unsubscribeRoom) {
       unsubscribeRoom();
       unsubscribeRoom = null;
@@ -701,10 +828,23 @@ $("leaveBtn").addEventListener(
 
     showHome();
 
-    showMessage(
-      "Kamu keluar dari tampilan game."
-    );
+    if (myColor === "b") {
+      showMessage(
+        "Kamu keluar. Slot Black sudah dikosongkan."
+      );
+    } else {
+      showMessage(
+        "Kamu keluar dari room."
+      );
+    }
+
+    leaving = false;
   }
+}
+
+$("leaveBtn").addEventListener(
+  "click",
+  leaveRoom
 );
 
 // ==============================
