@@ -199,8 +199,6 @@ function renderBoard() {
   board.innerHTML = "";
 
   const boardArray = currentGame.board();
-
-  // Black melihat papan dari arah berlawanan
   const isBlack = roomData?.black?.uid === uid;
 
   for (let row = 0; row < 8; row++) {
@@ -337,6 +335,13 @@ async function makeMove(from, to) {
 // Memperbarui tampilan
 function renderGame() {
   const isWhite = roomData.white?.uid === uid;
+
+  // PERBAIKAN LABEL WARNA PEMAIN
+  $("myColor").textContent =
+    isWhite ? "WHITE" : "BLACK";
+
+  $("opponentColor").textContent =
+    isWhite ? "BLACK" : "WHITE";
 
   $("myName").textContent = username;
 
