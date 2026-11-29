@@ -116,9 +116,6 @@ function getMyColor(data = roomData) {
 // DISCONNECT HANDLING
 // ==============================
 
-// Presence disimpan pada node terpisah.
-// Saat koneksi terputus, node ini otomatis dihapus.
-
 async function registerPresence(code) {
   const presenceRef = ref(
     db,
@@ -219,11 +216,16 @@ async function createRoom() {
 }
 
 // ==============================
-// JOIN ROOM
+// JOIN ROOM - FIXED
 // ==============================
 
 async function joinRoom() {
   if (joining || leaving) return;
+
+  let pendingDisconnect = null;
+  let presenceRef = null;
+  let blackRef = null;
+  let joined = false;
 
   try {
     username = $("username").value.trim();
@@ -246,6 +248,7 @@ async function joinRoom() {
       `rooms/${code}`
     );
 
+    // Periksa room terlebih dahulu.
     const snapshot = await get(targetRef);
 
     if (!snapshot.exists()) {
@@ -263,70 +266,135 @@ async function joinRoom() {
       return;
     }
 
-    // Presence dibuat sebelum mengambil slot Black.
-    // Jika transaksi gagal, presence dibersihkan.
+    if (existing.status !== "waiting") {
+      showMessage("Room sedang dimainkan atau sudah selesai.");
+      return;
+    }
 
-    const presenceRef = ref(
+    // Slot Black harus benar-benar kosong.
+    if (
+      existing.black !== null &&
+      existing.black !== undefined
+    ) {
+      showMessage("Slot Black sudah terisi.");
+      return;
+    }
+
+    // Siapkan presence pemain.
+    presenceRef = ref(
       db,
       `rooms/${code}/presence/${uid}`
     );
 
-    const pendingDisconnect = onDisconnect(presenceRef);
+    pendingDisconnect = onDisconnect(presenceRef);
 
     await pendingDisconnect.remove();
     await set(presenceRef, true);
 
-    // ATOMIC ROOM TRANSACTION
-    // Slot Black dan status room berubah bersamaan.
+    // ==================================
+    // FIX UTAMA:
+    // TRANSAKSI HANYA PADA SLOT BLACK
+    // ==================================
 
-    const result = await runTransaction(
-      targetRef,
-      room => {
-        if (!room) return;
+    blackRef = ref(
+      db,
+      `rooms/${code}/black`
+    );
 
-        if (room.status !== "waiting") return;
-
+    const claimResult = await runTransaction(
+      blackRef,
+      currentBlack => {
+        // Kalau sudah ada pemain Black,
+        // batalkan transaksi.
         if (
-          room.black !== null &&
-          room.black !== undefined
+          currentBlack !== null &&
+          currentBlack !== undefined
         ) {
           return;
         }
 
-        room.black = {
+        // Klaim slot Black.
+        return {
           uid,
           name: username
         };
-
-        room.status = "playing";
-
-        return room;
       }
     );
 
-    if (!result.committed) {
+    if (!claimResult.committed) {
       await pendingDisconnect.cancel();
       await set(presenceRef, null);
 
       showMessage(
-        "Room sudah penuh atau tidak tersedia."
+        "Slot Black baru saja diambil pemain lain. Coba room lain."
       );
 
       return;
     }
 
+    // ==================================
+    // UPDATE STATUS ROOM
+    // ==================================
+
+    try {
+      await set(
+        ref(db, `rooms/${code}/status`),
+        "playing"
+      );
+
+    } catch (statusError) {
+      // Jika status gagal diperbarui,
+      // lepaskan kembali slot Black milik kita.
+
+      await runTransaction(
+        blackRef,
+        currentBlack => {
+          if (currentBlack?.uid === uid) {
+            return null;
+          }
+
+          return;
+        }
+      );
+
+      await pendingDisconnect.cancel();
+      await set(presenceRef, null);
+
+      throw statusError;
+    }
+
     disconnectAction = pendingDisconnect;
+    joined = true;
 
     currentGame = new Chess(
-      result.snapshot.val().fen || START_FEN
+      existing.fen || START_FEN
     );
 
     enterRoom(code, targetRef);
 
   } catch (error) {
+    // Bersihkan presence jika proses join gagal.
+    if (!joined) {
+      try {
+        if (pendingDisconnect) {
+          await pendingDisconnect.cancel();
+        }
+
+        if (presenceRef) {
+          await set(presenceRef, null);
+        }
+      } catch (cleanupError) {
+        console.error(
+          "Presence cleanup error:",
+          cleanupError
+        );
+      }
+    }
+
     showMessage(
       "Gagal bergabung: " + error.message
     );
+
   } finally {
     joining = false;
   }
@@ -380,7 +448,6 @@ function enterRoom(code, targetRef = null) {
         }
       }
 
-      // Pastikan pemain masih menjadi anggota room.
       if (!getMyColor()) {
         showStatus("Kamu tidak lagi berada di room ini.");
         return;
@@ -748,22 +815,17 @@ async function leaveRoom() {
   const myColor = getMyColor();
 
   try {
-    // Batalkan disconnect handler lama.
     if (disconnectAction) {
       await disconnectAction.cancel();
       disconnectAction = null;
     }
 
-    // Hapus presence pemain yang keluar.
     const presenceRef = ref(
       db,
       `rooms/${oldCode}/presence/${uid}`
     );
 
     await set(presenceRef, null);
-
-    // PERBAIKAN UTAMA:
-    // Slot dan status diperbarui dalam satu transaksi.
 
     const result = await runTransaction(
       oldRef,
@@ -772,18 +834,14 @@ async function leaveRoom() {
         if (!room) return;
 
         if (room.white?.uid === uid) {
-          // Host keluar: room dihapus.
           return null;
         }
 
         if (room.black?.uid === uid) {
-          // Black keluar: slot dikosongkan.
           room.black = null;
 
-          // Room kembali menerima pemain kedua.
           room.status = "waiting";
 
-          // Reset posisi permainan.
           room.fen = START_FEN;
 
           room.lastMove = null;
