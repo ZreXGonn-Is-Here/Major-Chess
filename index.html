@@ -3,69 +3,232 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f5f2">
-  <title>ZreX Chess</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080e13">
+
+  <title>ZreX Chess — Think. Move. Conquer.</title>
+
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
-<header class="navbar">
-  <h2>ZreX <span>Chess</span></h2>
-  <small>ONLINE DUEL</small>
-</header>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
 
-<main class="container">
+  <header class="navbar">
+    <a href="#" class="brand">
+      <span class="brand-icon">♛</span>
+      <span>ZreX <b>Chess</b></span>
+    </a>
 
-  <section id="home">
-    <p class="tag">ONLINE CHESS PLATFORM</p>
-    <h1>Challenge<br>your opponent.</h1>
-    <p class="subtitle">
-      Play chess with your friends anywhere.
-    </p>
-
-    <input id="username" placeholder="Enter username" maxlength="18">
-
-    <button id="createBtn">Create Room</button>
-
-    <div class="join">
-      <input id="roomCode" placeholder="ROOM CODE" maxlength="6">
-      <button id="joinBtn">Join</button>
+    <div class="nav-right">
+      <span class="online-indicator"></span>
+      <span>ONLINE DUEL</span>
     </div>
+  </header>
 
-    <p id="message"></p>
-  </section>
+  <main class="container">
 
-  <section id="game" hidden>
-    <div class="game-header">
-      <h2>Chess Duel</h2>
-      <span id="roomLabel"></span>
-    </div>
+    <!-- HOME -->
+    <section id="home" class="home-screen">
 
-    <div class="player">
-  <b id="opponent">Waiting opponent...</b>
-  <small id="opponentColor">BLACK</small>
-</div>
+      <div class="hero">
+        <div class="hero-content">
 
-<div id="board"></div>
+          <span class="eyebrow">
+            THE ART OF STRATEGY
+          </span>
 
-<div class="player">
-  <b id="myName">Player</b>
-  <small id="myColor">WHITE</small>
-</div>
+          <h1>
+            Think.<br>
+            Move.<br>
+            <span>Conquer.</span>
+          </h1>
 
-    <p id="gameStatus">Waiting...</p>
+          <p>
+            Every move tells a story.
+            Every decision defines a champion.
+          </p>
 
-    <button id="copyBtn">Copy Room Code</button>
-    <button id="leaveBtn">Leave Game</button>
-  </section>
+          <div class="hero-bottom">
+            <span>EST. 2026</span>
+            <span>♔ &nbsp; STRATEGY NEVER ENDS</span>
+          </div>
 
-</main>
+        </div>
+      </div>
 
-<footer>
-  ZreX Chess © 2026
-</footer>
+      <div class="lobby-card">
 
-<script type="module" src="app.js"></script>
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">MULTIPLAYER</span>
+            <h2>Enter the Arena</h2>
+          </div>
+
+          <span class="chess-symbol">♞</span>
+        </div>
+
+        <label for="username">PLAYER NAME</label>
+
+        <input
+          id="username"
+          type="text"
+          maxlength="18"
+          placeholder="Enter your username"
+          autocomplete="off"
+        >
+
+        <button id="createBtn" class="primary-btn">
+          <span>♔</span>
+          Create New Room
+        </button>
+
+        <div class="separator">
+          <span>OR JOIN EXISTING ROOM</span>
+        </div>
+
+        <div class="join">
+          <input
+            id="roomCode"
+            type="text"
+            maxlength="6"
+            placeholder="ROOM CODE"
+            autocomplete="off"
+          >
+
+          <button id="joinBtn" class="secondary-btn">
+            JOIN
+          </button>
+        </div>
+
+        <p id="message" class="message"></p>
+
+        <div class="lobby-footer">
+          <span>01 / MULTIPLAYER</span>
+          <span>PLAY WITH FRIENDS</span>
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- GAME -->
+    <section id="game" class="game-screen" hidden>
+
+      <div class="game-topbar">
+        <button id="leaveBtn" class="back-btn">
+          ← EXIT
+        </button>
+
+        <div class="room-information">
+          <span class="eyebrow">CURRENT MATCH</span>
+          <strong id="roomLabel">ROOM ------</strong>
+        </div>
+
+        <button id="copyBtn" class="copy-btn">
+          COPY CODE
+        </button>
+      </div>
+
+      <div class="game-layout">
+
+        <div class="board-panel">
+
+          <div class="player-card opponent-card">
+            <div class="player-avatar">♙</div>
+
+            <div class="player-details">
+              <small>OPPONENT</small>
+              <strong id="opponent">Waiting opponent...</strong>
+            </div>
+
+            <span id="opponentColor" class="color-tag">
+              BLACK
+            </span>
+          </div>
+
+          <div class="board-frame">
+            <div class="board-coordinates top-coordinates">
+              <span>a</span><span>b</span><span>c</span><span>d</span>
+              <span>e</span><span>f</span><span>g</span><span>h</span>
+            </div>
+
+            <div class="board-content">
+              <div id="board" class="chess-board"></div>
+            </div>
+          </div>
+
+          <div class="player-card my-card">
+            <div class="player-avatar">♔</div>
+
+            <div class="player-details">
+              <small>YOU ARE PLAYING</small>
+              <strong id="myName">Player</strong>
+            </div>
+
+            <span id="myColor" class="color-tag">
+              WHITE
+            </span>
+          </div>
+
+        </div>
+
+        <aside class="game-sidebar">
+
+          <div class="status-card">
+
+            <span class="eyebrow">MATCH STATUS</span>
+
+            <div class="status-indicator">
+              <span class="status-dot"></span>
+              <strong id="gameStatus">Waiting...</strong>
+            </div>
+
+            <div class="status-divider"></div>
+
+            <div class="match-info">
+              <span>MODE</span>
+              <strong>FRIEND DUEL</strong>
+            </div>
+
+            <div class="match-info">
+              <span>PLATFORM</span>
+              <strong>ZREX CHESS</strong>
+            </div>
+
+          </div>
+
+          <div class="tip-card">
+            <span class="eyebrow">STRATEGY NOTE</span>
+            <h3>Think before you move.</h3>
+            <p>
+              A great player doesn't just see the next move.
+              They see what comes after it.
+            </p>
+            <span class="tip-symbol">♞</span>
+          </div>
+
+        </aside>
+
+      </div>
+
+      <div class="game-footer">
+        <span>ZREX CHESS</span>
+        <span>THINK. MOVE. CONQUER.</span>
+        <span>2026</span>
+      </div>
+
+    </section>
+
+  </main>
+
+  <footer class="main-footer">
+    ZreX Chess © 2026
+  </footer>
+
+  <script type="module" src="app.js"></script>
+
 </body>
 </html>
