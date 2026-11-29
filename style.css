@@ -773,3 +773,202 @@ input::placeholder {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* =========================================
+   ZREX CHESS - RESPONSIVE BOARD FIX
+   ========================================= */
+
+/* Mencegah ukuran elemen meluber */
+html {
+  width: 100%;
+  min-width: 0;
+}
+
+body {
+  width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.container,
+.game-screen,
+.game-layout,
+.board-panel,
+.board-frame,
+.board-content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* BOARD FRAME */
+.board-frame {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  padding: 8px;
+}
+
+/* AREA PAPAN */
+.board-content {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* PERBAIKAN UTAMA */
+.chess-board {
+  display: grid !important;
+
+  grid-template-columns:
+    repeat(8, minmax(0, 1fr)) !important;
+
+  grid-template-rows:
+    repeat(8, minmax(0, 1fr)) !important;
+
+  grid-auto-rows: minmax(0, 1fr);
+
+  width: 100%;
+  height: 100%;
+
+  aspect-ratio: 1 / 1;
+
+  min-width: 0;
+  min-height: 0;
+
+  overflow: hidden;
+}
+
+/* SETIAP KOTAK */
+.chess-board .square {
+  display: flex !important;
+
+  position: relative;
+
+  width: 100%;
+  height: 100%;
+
+  min-width: 0;
+  min-height: 0;
+
+  aspect-ratio: auto;
+
+  margin: 0;
+  padding: 0;
+
+  align-items: center;
+  justify-content: center;
+
+  overflow: hidden;
+}
+
+/* BIDAK */
+.chess-board .square img {
+  display: block !important;
+
+  width: 88%;
+  height: 88%;
+
+  max-width: 100%;
+  max-height: 100%;
+
+  object-fit: contain;
+
+  position: relative;
+  z-index: 2;
+
+  pointer-events: none;
+}
+
+/* HIGHLIGHT */
+.chess-board .square.possible::after,
+.chess-board .square.capture::after {
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* MOBILE */
+@media screen and (max-width: 850px) {
+  .game-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    gap: 20px;
+  }
+
+  .board-panel {
+    width: 100%;
+    max-width: 620px;
+    margin: 0 auto;
+  }
+
+  .board-frame {
+    width: 100%;
+  }
+
+  .game-sidebar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+}
+
+/* HP */
+@media screen and (max-width: 520px) {
+  .container {
+    width: 100%;
+    padding: 18px 10px;
+  }
+
+  .board-panel {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .board-frame {
+    padding: 5px;
+  }
+
+  .board-content {
+    width: 100%;
+  }
+
+  .chess-board {
+    width: 100%;
+    height: auto;
+  }
+
+  .chess-board .square img {
+    width: 94%;
+    height: 94%;
+  }
+
+  .game-sidebar {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .game-topbar {
+    width: 100%;
+  }
+}
+
+/* LAYAR SANGAT KECIL */
+@media screen and (max-width: 360px) {
+  .container {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .board-frame {
+    padding: 3px;
+  }
+
+  .player-card {
+    padding: 8px;
+  }
+}
