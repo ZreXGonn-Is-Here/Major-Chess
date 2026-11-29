@@ -11,7 +11,7 @@ import {
   off
 } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
 
-import { auth, db, guestLogin } from "./firebase-config.js";
+import { db, guestLogin } from "./firebase-config.js";
 
 const $ = id => document.getElementById(id);
 
@@ -74,7 +74,6 @@ async function createRoom() {
     let code;
     let newRef;
 
-    // Cari kode room yang belum dipakai
     for (let attempt = 0; attempt < 5; attempt++) {
       code = Math.random().toString(36)
         .substring(2, 8).toUpperCase();
@@ -144,13 +143,10 @@ async function joinRoom() {
       return;
     }
 
-    // Kunci slot Black melalui transaksi terpisah
     const blackRef = ref(db, `rooms/${code}/black`);
 
     const result = await runTransaction(blackRef, currentBlack => {
-      if (currentBlack !== null) {
-        return;
-      }
+      if (currentBlack !== null) return;
 
       return {
         uid,
@@ -163,7 +159,6 @@ async function joinRoom() {
       return;
     }
 
-    // Ubah status setelah slot Black berhasil dikunci
     await set(ref(db, `rooms/${code}/status`), "playing");
 
     enterRoom(code);
@@ -198,26 +193,33 @@ function enterRoom(code) {
   });
 }
 
-// Menggambar papan
+// Menggambar papan dengan perspektif pemain
 function renderBoard() {
   const board = $("board");
   board.innerHTML = "";
 
   const boardArray = currentGame.board();
 
+  // Black melihat papan dari arah berlawanan
+  const isBlack = roomData?.black?.uid === uid;
+
   for (let row = 0; row < 8; row++) {
     for (let col = 0; col < 8; col++) {
+
+      const actualRow = isBlack ? 7 - row : row;
+      const actualCol = isBlack ? 7 - col : col;
+
       const square = document.createElement("button");
 
-      const file = "abcdefgh"[col];
-      const rank = 8 - row;
+      const file = "abcdefgh"[actualCol];
+      const rank = 8 - actualRow;
       const position = file + rank;
 
       square.className =
-        "square " + ((row + col) % 2 === 0
+        "square " + ((actualRow + actualCol) % 2 === 0
           ? "light" : "dark");
 
-      const piece = boardArray[row][col];
+      const piece = boardArray[actualRow][actualCol];
 
       if (piece) {
         square.textContent =
